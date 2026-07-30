@@ -43,3 +43,24 @@ This is listing of the most common system calls and commands that will be used t
 5. `pipe()`: Create a pipe for inter-process communication in command pipelines.
 6. `signal()`, `sigaction()`: Register signal handlers for SIGINT signal handling.
 7. `kill()`: Send signals to processes, used for sending SIGINT signals to child processes.
+
+---
+
+## Implementation Notes (as cloned)
+
+`shell.c` / `shell.h` implement a custom Linux shell ("AB Shell"). Based on the actual code:
+
+- **Main loop**: prints the current working directory as the prompt, reads a line with `fgets`, strips the trailing newline, and skips empty input. On EOF (Ctrl+D) it prints "Bye Bye!" and exits.
+- **Parsing** (`parseCommand`): splits the input line on spaces into a `NULL`-terminated argument array, with special handling to keep double-quoted substrings (`"..."`) together as one token. `removeQuotes` then strips the literal `"` characters out of each token in place.
+- **Built-ins**: `cd <dir>` (via `chdir`, reports an error through `perror` on failure) and `exit` (prints "Bye Bye!" and exits).
+- **External commands**: forks and calls `execvp` with the parsed argument array; the parent waits on all children with `waitpid`.
+- **Redirection**: supports `<` (input), `>` (output, truncate), and `>>` (output, append) by scanning each pipeline stage's arguments for these operators, opening the target file, and `dup2`-ing it onto stdin/stdout before `exec`.
+- **Pipelines**: supports chaining multiple commands with `|` (e.g. `ls | wc -w`) — it splits the token stream into a matrix of per-stage argument lists on `|`, creates a pipe per junction, forks one child per stage, and wires each child's stdin/stdout to the appropriate pipe ends before `exec`.
+- **Signal handling**: installs a `SIGINT` handler via `sigaction` that just writes a newline and keeps the shell loop alive instead of terminating on Ctrl+C.
+
+There is no Makefile in this repo — build/run via the one-liner in `run.sh`:
+
+```sh
+gcc shell.c -o shell
+./shell
+```
